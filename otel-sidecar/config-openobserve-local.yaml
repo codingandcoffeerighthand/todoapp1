@@ -1,0 +1,72 @@
+# OpenTelemetry Collector → OpenObserve (chỉ 1 exporter/signal để tránh gửi 2 lần)
+# Trong Docker: openobserve:5080 (HTTP), openobserve:5081 (gRPC)
+# Giảm ingest: sampling traces, retention + COMPACT_FAST_MODE trong OpenObserve env
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+  tail_sampling:
+    decision_wait: 5s
+    num_traces: 50000
+    policies:
+      [
+        {
+          name: keep-all-errors,
+          type: status_code,
+          status_code: {status_codes: [ERROR]}
+        },
+        {
+          name: keep-slow-traces,
+          type: latency,
+          latency: {threshold_ms: 1000}
+        },
+        {
+          name: sample-normal-traffic,
+          type: probabilistic,
+          probabilistic: {sampling_percentage: 10}
+        }
+      ]
+
+exporters:
+  debug:
+    verbosity: detailed
+  # OTLP HTTP → OpenObserve (auth ổn định hơn gRPC; endpoint không có trailing slash)
+  otlp_http/openobserve:
+    endpoint: http://openobserve:5080/api/default
+    headers:
+      Authorization: "Basic cm9vdEBleGFtcGxlLmNvbTpDb21wbGV4cGFzczEyMw=="
+      stream-name: default
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [tail_sampling, batch]
+      exporters: [debug, otlp_http/openobserve]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, otlp_http/openobserve]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, otlp_http/openobserve]
+  telemetry:
+    logs:
+      level: info

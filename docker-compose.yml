@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: todoapp
+      POSTGRES_PASSWORD: todoapp_secret
+      POSTGRES_DB: todoapp
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U todoapp -d todoapp"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+
+  openobserve:
+    image: public.ecr.aws/zinclabs/openobserve:latest
+    ports:
+      - "5080:5080"   # HTTP API + OTLP HTTP
+      - "5081:5081"   # OTLP gRPC
+    environment:
+      ZO_ROOT_USER_EMAIL: root@example.com
+      ZO_ROOT_USER_PASSWORD: Complexpass123
+      ZO_DATA_DIR: /data
+      ZO_GRPC_PORT: "5081"
+      # Retention mặc định (bị ghi đè theo stream bởi scripts/openobserve-set-retention.sh):
+      # metrics 1d (API min 3d), logs 30d. Chạy: ./scripts/openobserve-set-retention.sh
+      ZO_COMPACT_DATA_RETENTION_DAYS: "30"
+      # Tiết kiệm RAM: tắt fast compaction (giảm ~50% memory, compaction chậm hơn)
+      ZO_COMPACT_FAST_MODE: "false"
+      # Giới hạn memtable để tránh OOM (MB), tùy RAM máy
+      # ZO_MEM_TABLE_MAX_SIZE: "512"
+      # Tắt telemetry gửi về OpenObserve cloud (giảm chút traffic)
+      ZO_TELEMETRY: "false"
+      # --- Backup logs vào S3: bỏ comment và điền bucket + credentials ---
+      # ZO_LOCAL_MODE_STORAGE: "s3"
+      # AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID}"
+      # AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY}"
+      # ZO_S3_REGION_NAME: "${AWS_REGION:-us-east-1}"
+      # ZO_S3_BUCKET_NAME: "${OPENOBSERVE_S3_BUCKET}"
+    volumes:
+      - openobserve_data:/data
+
+  otel:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-sidecar/config-openobserve-local.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+      - "8889:8889"   # Prometheus metrics
+    depends_on:
+      - openobserve
+
+volumes:
+  postgres_data:
+  openobserve_data:

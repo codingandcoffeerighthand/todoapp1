@@ -1,0 +1,71 @@
+{
+  "name": "TodoApp Observability",
+  "description": "Metrics (HTTP, domain events) từ TodoApp API qua OTLP → OpenObserve",
+  "default_duration": "1h",
+  "tabs": [
+    {
+      "id": "default",
+      "label": "Default",
+      "panels": [
+        {
+          "id": "http-requests-rate",
+          "title": "HTTP request rate (req/s)",
+          "description": "Rate theo route, 5m window",
+          "type": "line",
+          "width": 12,
+          "height": 6,
+          "query_type": "promql",
+          "queries": [
+            {
+              "query": "sum(rate(todoapp_http_requests_total[5m])) by (http_route)",
+              "legend": "{{http_route}}"
+            }
+          ]
+        },
+        {
+          "id": "http-duration-p99",
+          "title": "HTTP request duration p99 (ms)",
+          "description": "99th percentile theo route",
+          "type": "line",
+          "width": 12,
+          "height": 6,
+          "query_type": "promql",
+          "queries": [
+            {
+              "query": "histogram_quantile(0.99, sum(rate(todoapp_http_request_duration_ms_bucket[5m])) by (le, http_route))",
+              "legend": "p99 {{http_route}}"
+            }
+          ]
+        },
+        {
+          "id": "domain-events",
+          "title": "Domain events by type",
+          "description": "Số events theo loại (1h)",
+          "type": "bar",
+          "width": 12,
+          "height": 6,
+          "query_type": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(todoapp_domain_events_total[1h])) by (event_type)",
+              "legend": "{{event_type}}"
+            }
+          ]
+        },
+        {
+          "id": "http-status",
+          "title": "HTTP requests by status (5m)",
+          "type": "metric",
+          "width": 12,
+          "height": 4,
+          "query_type": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(todoapp_http_requests_total[5m])) by (http_status_code)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
